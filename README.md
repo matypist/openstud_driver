@@ -1,40 +1,63 @@
-# OpenStud Driver
+<h1 align="center">OpenStud Driver</h1>
 
-[![GitHub tag](https://img.shields.io/github/v/tag/matypist/openstud_driver)](https://github.com/matypist/openstud_driver/releases/latest)
-[![Jitpack tag](https://www.jitpack.io/v/matypist/openstud_driver.svg)](https://www.jitpack.io/#matypist/openstud_driver)
-[![License: GPL v3](https://img.shields.io/badge/License-GPL%20v3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
+<p align="center">
+  <a href="https://github.com/matypist/openstud_driver/releases/latest">
+    <img src="https://img.shields.io/github/v/tag/matypist/openstud_driver" alt="GitHub tag" />
+  </a>
+  <a href="https://www.jitpack.io/#matypist/openstud_driver">
+    <img src="https://www.jitpack.io/v/matypist/openstud_driver.svg" alt="JitPack" />
+  </a>
+  <a href="https://www.gnu.org/licenses/gpl-3.0">
+    <img src="https://img.shields.io/badge/License-GPL%20v3-blue.svg" alt="License: GPL v3" />
+  </a>
+</p>
 
-OpenStud Driver is a Java Library to obtain info from Sapienza University's Infostud 2.0.
+<p align="center">
+  An <b>unofficial</b>, thread-safe, and Android-friendly Java library to interact with Sapienza University of Rome's <b>Infostud 2.0</b> platform.
+</p>
 
-This library is thread-safe and Android-friendly.
+OpenStud Driver powers [**OpenStud+**](https://github.com/matypist/openstud_client) and provides a clean Java API to retrieve student records, manage exam reservations, check tuition payments, and fetch university news and events.
 
-## Getting started
+> Built for **Java 8+** and compatible with Android projects (no `java.time` API level restrictions thanks to ThreeTenBP).
 
-### Prerequisites
-This application is written with JDK8 in mind. If you don't have a Java Development Kit installed you can download it from [Oracle](http://www.oracle.com/technetwork/java/javase/downloads/index.html).
+---
 
-### Compile from sources
-- `git clone` or download this repo.
-- Open a terminal in the directory where the sources are stored.
-- Execute `mvn install -DskipTests` . You will find the .jar file in the target folder.
+## 📦 Installation
 
-### Add to your project
+OpenStud Driver is distributed via **JitPack** and can be added to Maven or Gradle projects.
 
-OpenStud Driver can be easily added to your existing project through Maven or Gradle.
+### Gradle
 
-**Maven**
-
-1) Add the JitPack repository
+1. Add JitPack to your root `build.gradle`:
+```groovy
+allprojects {
+    repositories {
+        maven { url 'https://jitpack.io' }
+    }
+}
 ```
+
+2. Add the dependency to your module's `build.gradle`:
+```groovy
+dependencies {
+    implementation 'com.github.matypist:openstud_driver:0.61.4'
+}
+```
+
+### Maven
+
+1. Add the JitPack repository to your `pom.xml`:
+```xml
 <repositories>
-	<repository>
-	    <id>jitpack.io</id>
-	    <url>https://jitpack.io</url>
-	</repository>
+    <repository>
+        <id>jitpack.io</id>
+        <url>https://jitpack.io</url>
+    </repository>
 </repositories>
 ```
-2) Add the dependency
-```
+
+2. Add the dependency:
+```xml
 <dependency>
     <groupId>com.github.matypist</groupId>
     <artifactId>openstud_driver</artifactId>
@@ -42,91 +65,109 @@ OpenStud Driver can be easily added to your existing project through Maven or Gr
 </dependency>
 ```
 
-**Gradle**
+---
 
-1) Add it in your root build.gradle at the end of repositories:
-```
-allprojects {
-    repositories {
-		maven { url 'https://jitpack.io' }
-	}
-}
-```
-2) Add the dependency
-```
-dependencies {
-    implementation 'com.github.matypist:openstud_driver:0.61.4'
-}
-```
+## 🚀 Features
 
-## Functionalities
-**Authentication**
-- [x] Login
-- [x] Security question and password recovery
-- [x] Passsword reset
+| Area | Supported Operations |
+|---|---|
+| **Authentication** | Login, automatic token refresh, security question retrieval, password recovery, and password reset |
+| **Student Profile** | Personal & academic info, alias/email fields, PDF certificates, student photo, and student card |
+| **Exams & Reservations** | Completed and doable exams, active and available reservations, booking & cancellation, PDF receipts, calendar events, and OPIS course surveys |
+| **Taxes & ISEE** | Paid and unpaid tuition slips, payment slip PDFs, current ISEE, and ISEE history |
+| **Classrooms** | Classroom search and daily timetables |
+| **Campus Info** | Sapienza news and university newsletter events |
 
-**Profile**
-- [x] Student infos
-- [x] Certificates
-- [x] Photo and student card
+---
 
-**Classroom**
-- [x] Classroom and timetable
+## 💻 Quick Start
 
-**Exams**
-- [x] Doable and done exams
-- [x] Active and available reservations
-- [x] Insert and delete reservations
-- [x] Pdf reservation
-- [x] Calendar events
-- [x] Course surveys (OPIS)
+```java
+import matypist.openstud.driver.core.Openstud;
+import matypist.openstud.driver.core.OpenstudBuilder;
+import matypist.openstud.driver.core.models.ExamDoable;
+import matypist.openstud.driver.core.models.ExamDone;
+import matypist.openstud.driver.core.models.ExamReservation;
+import matypist.openstud.driver.core.models.Student;
+import matypist.openstud.driver.core.models.Tax;
+import org.apache.commons.lang3.tuple.Pair;
 
-**Taxes**
-- [x] Paid and unpaid taxes
-- [x] Current ISEE and ISEE history
+import java.util.List;
+import java.util.logging.Logger;
 
-**News**
-- [x] News and newsletter events
+Logger logger = Logger.getLogger("matypist.openstud");
 
-### Examples
-```
-Logger log = Logger.getLogger("matypist.openstud");
-
-//Create an OpenStud object and sign-in
-Openstud os = new OpenstudBuilder().setPassword("myPassword").setStudentID(123456).setLogger(log).build();
+// Create an Openstud instance and authenticate
+Openstud os = new OpenstudBuilder()
+        .setStudentID("1234567")
+        .setPassword("myPassword")
+        .setLogger(logger)
+        .build();
 os.login();
 
-//Get personal infos about a student
-Student st = os.getInfoStudent();
+// Fetch student profile info
+Student student = os.getInfoStudent();
 
-//Get a list of exams that the student hasn't passed yet
+// Fetch completed and doable exams
+List<ExamDone> completed = os.getExamsDone();
 List<ExamDoable> doable = os.getExamsDoable();
 
-//Get a list of exams that the student passed with flying colors :)
-List<ExamPassed> passed = os.getExamsPassed());
-
-//Get a list of reservations that the student has already placed
+// Check active reservations and search available exam sessions
 List<ExamReservation> active = os.getActiveReservations();
+List<ExamReservation> available = os.getAvailableReservations(doable.get(0), student);
 
-//Get a list of the reservations avaiable for a particular exam
-List<ExamReservation> available = os.getAvailableReservations(doable.get(0),st);
+// Book an exam session
+Pair<Integer, String> bookingResult = os.insertReservation(available.get(0));
 
-//Place a reservation for a particulare session of an exam
-Pair<Integer,String> pr = os.insertReservation(available.get(0));
+// Download the PDF receipt for an active reservation
+byte[] receiptPdf = os.getExamReservationPDF(active.get(0));
 
-//Download the PDF of a particular active reservation
-byte[] pdf = os.getPdf(active.get(0));
+// Cancel an active reservation
+int deleteResult = os.deleteReservation(active.get(0));
 
-//Delete an active reservation
-int result = os.deleteReservation(active.get(0));
- ```
+// Retrieve paid and unpaid tuition slips
+List<Tax> paidTaxes = os.getPaidTaxes();
+List<Tax> unpaidTaxes = os.getUnpaidTaxes();
+```
 
-## Dependencies
-- [Square OkHttp](https://github.com/square/okhttp)
-- [JUnit](https://github.com/junit-team/junit4)
+---
+
+## 🛠️ Building from Source
+
+### Prerequisites
+- **JDK 8+**
+- **Apache Maven**
+
+### Build & Test
+```bash
+git clone https://github.com/matypist/openstud_driver.git
+cd openstud_driver
+
+# Build the JAR without running live integration tests
+mvn package -DskipTests
+```
+
+The compiled JAR is generated in the `target/` directory. To install it into your local Maven repository, run `mvn install -DskipTests`.
+
+---
+
+## 📚 Dependencies
+
+- [OkHttp](https://github.com/square/okhttp)
+- [Apache HttpComponents](https://hc.apache.org/)
+- [org.json](https://github.com/stleary/JSON-java)
 - [jsoup](https://jsoup.org/)
 - [ThreeTenBP](https://github.com/ThreeTen/threetenbp)
-- [org/Json](https://github.com/stleary/JSON-java)
-- [Apache HttpComponents](https://hc.apache.org/)
-- [Apache Commons Lang](https://commons.apache.org/proper/commons-lang/)
-- [Apache Commons-IO](https://commons.apache.org/proper/commons-io/)
+- [Apache Commons Lang](https://commons.apache.org/proper/commons-lang/), [Commons IO](https://commons.apache.org/proper/commons-io/), and [Commons Validator](https://commons.apache.org/proper/commons-validator/)
+- [Kapitalize](https://github.com/LithiumSR/Kapitalize)
+- [JUnit 4](https://junit.org/junit4/) *(test scope)*
+
+---
+
+## ✨ Credits
+
+Originally developed by [Leonardo Sarra](https://github.com/leosarra/) with major contributions by **Luigi Russo**, and currently maintained in this fork by [Matteo Collica](https://github.com/matypist/) for [**OpenStud+**](https://github.com/matypist/openstud_client).
+
+## 📄 License
+
+This project is licensed under the **GNU General Public License v3.0** - see [LICENSE](LICENSE) for details.
