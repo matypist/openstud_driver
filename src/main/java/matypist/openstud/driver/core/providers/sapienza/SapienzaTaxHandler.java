@@ -15,6 +15,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import org.threeten.bp.LocalDate;
 import org.threeten.bp.format.DateTimeFormatter;
+import org.threeten.bp.format.DateTimeParseException;
 
 import java.io.IOException;
 import java.util.LinkedList;
@@ -22,6 +23,7 @@ import java.util.List;
 import java.util.logging.Level;
 
 public class SapienzaTaxHandler implements TaxHandler {
+    private static final DateTimeFormatter LEGACY_TAX_DATE_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private Openstud os;
 
     public SapienzaTaxHandler(Openstud os) {
@@ -141,74 +143,11 @@ public class SapienzaTaxHandler implements TaxHandler {
             else partial = "bollettininonpagati";
             Request req = new Request.Builder().url(String.format("%s/contabilita/%s/%s?ingresso=%s", os.getEndpointAPI(), os.getStudentID(), partial, os.getToken())).build();
             Response resp = os.getClient().newCall(req).execute();
-            List<Tax> list = new LinkedList<>();
             if (resp.body() == null) throw new OpenstudInvalidResponseException("Infostud answer is not valid");
             String body = resp.body().string();
             resp.close();
             os.log(Level.INFO, body);
-            JSONObject response = new JSONObject(body);
-            if (!response.has("risultatoLista"))
-                throw new OpenstudInvalidResponseException("Infostud response is not valid. I guess the token is no longer valid");
-            if (response.isNull("risultatoLista"))
-                return new LinkedList<>();
-            response = response.getJSONObject("risultatoLista");
-            if (!response.has("risultati") || response.isNull("risultati")) return new LinkedList<>();
-            JSONArray array = response.getJSONArray("risultati");
-            DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-            for (int i = 0; i < array.length(); i++) {
-                JSONObject obj = array.getJSONObject(i);
-                Tax tax = new Tax();
-                for (String element : obj.keySet()) {
-                    switch (element) {
-                        case "codiceBollettino":
-                            tax.setCode(obj.getString(element));
-                            break;
-                        case "corsoDiStudi":
-                            tax.setCodeCourse(obj.getString(element));
-                            break;
-                        case "descCorsoDiStudi":
-                            tax.setDescriptionCourse(obj.getString(element));
-                            break;
-                        case "impoVers":
-                            try {
-                                String content = obj.getString(element);
-                                if (!content.isEmpty()) tax.setAmount(Double.parseDouble(obj.getString(element)));
-                            } catch (NumberFormatException e) {
-                                e.printStackTrace();
-                                os.log(Level.SEVERE, e);
-                            }
-                            break;
-                        case "annoAcca":
-                            tax.setAcademicYear(obj.getInt(element));
-                            break;
-                        case "dataVers":
-                            if (!paid) break;
-                            tax.setPaymentDate(LocalDate.parse(obj.getString(element), formatter));
-                            break;
-                        case "importoBollettino":
-                            if (obj.isNull(element)) break;
-                            try {
-                                double value = Double.parseDouble(obj.getString(element).replace(",", "."));
-                                tax.setAmount(value);
-                            } catch (NumberFormatException e) {
-                                e.printStackTrace();
-                                os.log(Level.SEVERE, e);
-                            }
-                            break;
-                        case "scadenza":
-                            if (obj.getString(element).isEmpty()) continue;
-                            tax.setExpirationDate(LocalDate.parse(obj.getString(element), formatter));
-                            break;
-                        default:
-                            break;
-                    }
-                }
-                tax.setPaymentDescriptionList(SapienzaHelper.extractPaymentDescriptionList(os, obj.getJSONArray("causali")));
-                if (paid) tax.setStatus(Tax.TaxStatus.PAID);
-                else tax.setStatus(Tax.TaxStatus.UNPAID);
-                list.add(tax);
-            }
-            return list;
+            return parseTaxesResponse(body, paid);
         } catch (IOException e) {
             OpenstudConnectionException connectionException = new OpenstudConnectionException(e);
             os.log(Level.SEVERE, connectionException);
@@ -217,6 +156,97 @@ public class SapienzaTaxHandler implements TaxHandler {
             OpenstudInvalidResponseException invalidResponse = new OpenstudInvalidResponseException(e).setJSONType();
             os.log(Level.SEVERE, invalidResponse);
             throw invalidResponse;
+        }
+    }
+
+    List<Tax> parseTaxesResponse(String body, boolean paid) throws OpenstudInvalidResponseException {
+        List<Tax> list = new LinkedList<>();
+        JSONObject response = new JSONObject(body);
+        if (!response.has("risultatoLista"))
+            throw new OpenstudInvalidResponseException("Infostud response is not valid. I guess the token is no longer valid");
+        if (response.isNull("risultatoLista"))
+            return new LinkedList<>();
+        response = response.getJSONObject("risultatoLista");
+        if (!response.has("risultati") || response.isNull("risultati")) return new LinkedList<>();
+        JSONArray array = response.getJSONArray("risultati");
+        for (int i = 0; i < array.length(); i++) {
+            JSONObject obj = array.getJSONObject(i);
+            Tax tax = new Tax();
+            for (String element : obj.keySet()) {
+                switch (element) {
+                    case "codiceBollettino":
+                        tax.setCode(obj.getString(element));
+                        break;
+                    case "corsoDiStudi":
+                        tax.setCodeCourse(obj.getString(element));
+                        break;
+                    case "descCorsoDiStudi":
+                        tax.setDescriptionCourse(obj.getString(element));
+                        break;
+                    case "impoVers":
+                        try {
+                            String content = obj.getString(element);
+                            if (!content.isEmpty()) tax.setAmount(Double.parseDouble(content));
+                        } catch (NumberFormatException e) {
+                            e.printStackTrace();
+                            if (os != null) os.log(Level.SEVERE, e);
+                        }
+                        break;
+                    case "annoAcca":
+                        tax.setAcademicYear(obj.getInt(element));
+                        break;
+                    case "dataVers":
+                        if (!paid || obj.isNull(element)) break;
+                        String paymentDate = obj.getString(element).trim();
+                        if (paymentDate.isEmpty()) break;
+                        try {
+                            tax.setPaymentDate(parseTaxDate(paymentDate));
+                        } catch (DateTimeParseException e) {
+                            if (os != null) os.log(Level.SEVERE, e);
+                        }
+                        break;
+                    case "importoBollettino":
+                        if (obj.isNull(element)) break;
+                        try {
+                            double value = Double.parseDouble(obj.getString(element).replace(",", "."));
+                            tax.setAmount(value);
+                        } catch (NumberFormatException e) {
+                            e.printStackTrace();
+                            if (os != null) os.log(Level.SEVERE, e);
+                        }
+                        break;
+                    case "scadenza":
+                        if (obj.isNull(element)) break;
+                        String expirationDate = obj.getString(element).trim();
+                        if (expirationDate.isEmpty()) break;
+                        try {
+                            tax.setExpirationDate(parseTaxDate(expirationDate));
+                        } catch (DateTimeParseException e) {
+                            if (os != null) os.log(Level.SEVERE, e);
+                        }
+                        break;
+                    default:
+                        break;
+                }
+            }
+            tax.setPaymentDescriptionList(SapienzaHelper.extractPaymentDescriptionList(os, obj.getJSONArray("causali")));
+            if (paid) tax.setStatus(Tax.TaxStatus.PAID);
+            else tax.setStatus(Tax.TaxStatus.UNPAID);
+            list.add(tax);
+        }
+        return list;
+    }
+
+    static LocalDate parseTaxDate(String rawDate) {
+        String trimmed = rawDate.trim();
+        try {
+            return LocalDate.parse(trimmed, LEGACY_TAX_DATE_FORMATTER);
+        } catch (DateTimeParseException ignored) {
+            try {
+                return LocalDate.parse(trimmed, DateTimeFormatter.ISO_LOCAL_DATE);
+            } catch (DateTimeParseException ignoredIso) {
+                return LocalDate.parse(trimmed, DateTimeFormatter.ISO_LOCAL_DATE_TIME);
+            }
         }
     }
 
